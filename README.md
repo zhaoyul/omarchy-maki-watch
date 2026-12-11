@@ -1,38 +1,49 @@
 # kevin.maki-watch
 
-Omarchy / Quickshell bar widget that shows configured `maki` agent projects and opens their `tmux` window on click.
+Omarchy / Quickshell bar widget for configuring and launching `maki` agent projects in `tmux`.
 
-## What it shows
+## Usage
 
-For each configured project (from `status.sh`):
-- running/stopped indicator (looks for a `maki` process in the project's cwd / tmux pane)
-- project name
-- tooltip with latest `maki` session title and update time (`maki session list --global --json`)
+1. Click the bar icon, then click **`+`** to add a project (or **Edit** on an existing project).
+2. Configure:
+   - **项目名称** (optional; defaults to the project directory's basename)
+   - **项目目录**: click **选择目录** to pick an existing folder with the native directory picker (Zenity), or type a path.
+   - **指向的 repo**: git remote URL used to clone/prepare the directory. Optional when adding an existing project.
+   - **云效 MCP token**: auto-loaded from env (`YUNXIAO_MCP_TOKEN` / `ALIYUN_YUNXIAO_TOKEN` / `YUNXIAO_TOKEN`) or via **读环境变量**.
+   - **Mimo TTS token**: auto-loaded from env (`MIMO_TTS_TOKEN` / `MIMO_TOKEN` / `MIMO_API_KEY`) or via **读环境变量**.
+   - **云效项目 ID**: Yunxiao project ID.
+3. Click a project row to launch:
+   - Ensures the project directory exists and clones the repo (if not already a git repo).
+   - Generates an initial prompt containing all 5 fields above.
+   - Creates/selects a tmux window in session `maki`, exports the tokens, and starts `maki --yolo <prompt>`.
+   - Focuses/opens the terminal attached to session `maki`.
 
-## Click action
+## Config file
 
-Clicking a project chip:
-- selects the project's window in tmux session `maki`
-- focuses/opens a terminal attached to that tmux session (`omarchy-launch-or-focus-tui`)
+Projects are stored in `~/.config/omarchy/maki-watch.json` (mode `0600`):
 
-## Install
-
-```sh
-omarchy plugin add https://github.com/zhaoyul/omarchy-maki-watch.git --enable
-omarchy bar put kevin.maki-watch --section right
+```json
+{
+  "projects": [
+    {
+      "name": "my-project",
+      "cwd": "/home/kevin/projects/my-project",
+      "repo": "git@github.com:org/my-project.git",
+      "yunxiaoMcpToken": "...",
+      "mimoTtsToken": "...",
+      "yunxiaoProjectId": "123456",
+      "window": "my-project"
+    }
+  ]
+}
 ```
 
-`status.sh` ships with placeholder projects; edit its `projects` array before or
-after installing.
-
-## Update
-
-```sh
-omarchy plugin update kevin.maki-watch
-```
+If the config file has no projects, the widget falls back to windows in the running tmux `maki` session (when present).
 
 ## Files
 
 - `manifest.json` — plugin manifest
-- `BarWidget.qml` — bar widget
-- `status.sh` — project status collector (edit the `projects` array to configure)
+- `BarWidget.qml` — bar widget, project list, and configuration form
+- `config.py` — JSON config CRUD + environment variable lookup
+- `status.sh` — running/session status collector
+- `launch.sh` — repo preparation, prompt generation, and tmux/maki launcher
