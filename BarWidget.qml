@@ -152,7 +152,7 @@ Panel {
             delegate: Rectangle {
               required property var modelData
               width: column.width
-              radius: Commons.Style.radius.sm
+              radius: Commons.Style.cornerRadius
               color: mouse.containsMouse ? Qt.rgba(root.barForeground.r, root.barForeground.g, root.barForeground.b, 0.10)
                                          : Qt.rgba(root.barForeground.r, root.barForeground.g, root.barForeground.b, 0.04)
               implicitHeight: rowContent.implicitHeight + Commons.Style.space(12)
