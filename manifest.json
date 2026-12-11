@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "kevin.maki-watch",
+  "name": "Maki Watch",
+  "version": "0.1.0",
+  "author": "Kevin",
+  "description": "Bar widget showing maki agent sessions in tmux and opening their windows",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "BarWidget.qml"},
+  "barWidget": {
+    "displayName": "Maki Watch",
+    "description": "Maki agent status and tmux window shortcuts",
+    "category": "Productivity",
+    "allowMultiple": false
+  }
+}
