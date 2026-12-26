@@ -21,6 +21,7 @@ MIMO_ENV_KEYS = (
     "MIMO_TOKEN",
     "MIMO_API_KEY",
 )
+MANAGED_FIELDS = ("managedBy", "agentKey", "cliType", "protocolMode")
 
 
 def _first_env(keys):
@@ -47,7 +48,7 @@ def normalize_project(raw):
     if window == "project":
         window = slugify(default_name or name)
     project_id = str(raw.get("yunxiaoProjectId") or raw.get("yunxiaoProject") or "").strip()
-    return {
+    item = {
         "name": name,
         "cwd": expanded,
         "repo": str(raw.get("repo", "")).strip(),
@@ -56,6 +57,11 @@ def normalize_project(raw):
         "yunxiaoProjectId": project_id,
         "window": window,
     }
+    for key in MANAGED_FIELDS:
+        val = str(raw.get(key, "")).strip()
+        if val:
+            item[key] = val
+    return item
 
 
 def load():
@@ -128,6 +134,10 @@ def main():
         if idx < 0 or idx >= len(data["projects"]):
             print("bad index", file=sys.stderr)
             sys.exit(1)
+        prev = data["projects"][idx]
+        for key in MANAGED_FIELDS:
+            if key in prev and key not in payload:
+                payload[key] = prev[key]
         data["projects"][idx] = payload
         save(data)
         print("ok")

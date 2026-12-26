@@ -1,49 +1,27 @@
 # kevin.maki-watch
 
-Omarchy / Quickshell bar widget for configuring and launching `maki` agent projects in `tmux`.
+Omarchy / Quickshell bar widget for monitoring and interacting with **HC-Agents** managed `maki` agents (ACP / CLI) and local `tmux` projects.
 
-## Usage
+## HC-Agents Integration
 
-1. Click the bar icon, then click **`+`** to add a project (or **Edit** on an existing project).
-2. Configure:
-   - **项目名称** (optional; defaults to the project directory's basename)
-   - **项目目录**: click **选择目录** to pick an existing folder with the native directory picker (Zenity), or type a path.
-   - **指向的 repo**: git remote URL used to clone/prepare the directory. Optional when adding an existing project.
-   - **云效 MCP token**: auto-loaded from env (`YUNXIAO_MCP_TOKEN` / `ALIYUN_YUNXIAO_TOKEN` / `YUNXIAO_TOKEN`) or via **读环境变量**.
-   - **Mimo TTS token**: auto-loaded from env (`MIMO_TTS_TOKEN` / `MIMO_TOKEN` / `MIMO_API_KEY`) or via **读环境变量**.
-   - **云效项目 ID**: Yunxiao project ID.
-3. Click a project row to launch:
-   - Ensures the project directory exists and clones the repo (if not already a git repo).
-   - Generates an initial prompt containing all 5 fields above.
-   - Creates/selects a tmux window in session `maki`, exports the tokens, and starts `maki --yolo <prompt>`.
-   - Focuses/opens the terminal attached to session `maki`.
+When `hc-agents-worker` is running on the host (`~/.hc-agents/state/tray-status.json`), the widget automatically merges managed projects alongside any local manual entries in `~/.config/omarchy/maki-watch.json`:
 
-## Config file
+- **Bar icon & tooltip**: reflects live status (`online`, `running`, `permission_pending`, `stalled`, `manual takeover`).
+- **Portal shortcut**: click **Portal** in the panel header to open HC-Agents Web UI.
+- **Per-project actions**:
+  - **围观** (or click card): opens a non-intrusive `tmux` live log window (`tail -F ~/.hc-agents/logs/live-<agent_key>.log`).
+  - **接管 / 交还**: sets/clears a local mutex lock so background polling pauses while you run interactive `maki --yolo -c` in `tmux`.
+  - **批准 / 拒绝 / 取消**: sends ACP intervention actions directly through `tray_ctl.bb`.
+  - **停用 / 启动**: starts or stops the `hc-agent-<key>` `systemd --user` service.
 
-Projects are stored in `~/.config/omarchy/maki-watch.json` (mode `0600`):
+## Local Projects
 
-```json
-{
-  "projects": [
-    {
-      "name": "my-project",
-      "cwd": "/home/kevin/projects/my-project",
-      "repo": "git@github.com:org/my-project.git",
-      "yunxiaoMcpToken": "...",
-      "mimoTtsToken": "...",
-      "yunxiaoProjectId": "123456",
-      "window": "my-project"
-    }
-  ]
-}
-```
-
-If the config file has no projects, the widget falls back to windows in the running tmux `maki` session (when present).
+Manual projects remain fully supported: click **`+`** to configure directory, git repo, Yunxiao MCP token, MiMo TTS token, and Yunxiao project ID; click a row to launch/resume `maki --yolo` inside `tmux`.
 
 ## Files
 
 - `manifest.json` — plugin manifest
-- `BarWidget.qml` — bar widget, project list, and configuration form
-- `config.py` — JSON config CRUD + environment variable lookup
-- `status.sh` — running/session status collector
-- `launch.sh` — repo preparation, prompt generation, and tmux/maki launcher
+- `BarWidget.qml` — bar widget, HC-Agents status cards, and project editor
+- `config.py` — JSON config CRUD preserving HC-Agents metadata fields
+- `status.sh` — TSV (default) and `--json` status collector merging HC-Agents + local sessions
+- `launch.sh` — delegates managed projects to `tray_ctl.bb watch`; launches/resumes local projects in `tmux`

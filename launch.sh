@@ -2,13 +2,13 @@
 set -euo pipefail
 
 # Usage: launch.sh <project-index>
-# Reads the configured project, prepares the directory (git clone if needed),
-# writes an initial prompt containing all configured fields, and starts maki
-# in a dedicated tmux window under session "maki".
+# Managed HC-Agents projects open the live watch window via tray_ctl.bb.
+# Local projects prepare the directory (git clone if needed) and launch maki in tmux.
 
 session="maki"
 plugin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 config_py="$plugin_dir/config.py"
+tray_ctl="${HC_HOME:-$HOME/.hc-agents}/worker/tray_ctl.bb"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/maki-watch"
 mkdir -p "$state_dir"
 chmod 700 "$state_dir"
@@ -20,6 +20,18 @@ if [[ -z "$index" ]]; then
 fi
 
 project_json="$(python3 "$config_py" get "$index")"
+
+managed_agent="$(PROJECT_JSON="$project_json" python3 - <<'PY'
+import json, os
+p = json.loads(os.environ["PROJECT_JSON"])
+if p.get("managedBy") == "hc-agents" and p.get("agentKey"):
+    print(p["agentKey"])
+PY
+)"
+
+if [[ -n "$managed_agent" && -f "$tray_ctl" ]] && command -v bb >/dev/null 2>&1; then
+  exec bb "$tray_ctl" watch "$managed_agent"
+fi
 
 eval "$(PROJECT_JSON="$project_json" python3 - <<'PY'
 import base64, json, os, shlex
@@ -104,6 +116,9 @@ lines = [
     '  echo "maki CLI not found in PATH" >&2',
     '  keep_shell',
     'fi',
+    'if maki session list --json 2>/dev/null | grep -Fq "\\"cwd\\":\\"$CWD\\""; then',
+    '  exec maki --yolo -c "继续"',
+    'fi',
     'exec maki --yolo "$PROMPT"',
     '',
 ]
@@ -115,13 +130,21 @@ PY
 command -v tmux >/dev/null 2>&1 || { echo "tmux not found" >&2; exit 1; }
 
 if ! tmux has-session -t "$session" 2>/dev/null; then
+  if systemctl --user list-unit-files maki-workspaces.service >/dev/null 2>&1; then
+    systemctl --user start maki-workspaces.service >/dev/null 2>&1 || true
+    for _ in $(seq 1 40); do
+      tmux has-session -t "$session" 2>/dev/null && break
+      sleep 0.1
+    done
+  fi
+fi
+
+if ! tmux has-session -t "$session" 2>/dev/null; then
   tmux new-session -d -s "$session" -n "$WINDOW" -c "$CWD" -- bash "$runner"
 else
   if ! tmux list-windows -t "$session" -F '#{window_name}' 2>/dev/null | grep -Fxq "$WINDOW"; then
     tmux new-window -t "$session" -n "$WINDOW" -c "$CWD" -- bash "$runner"
   else
-    # Only start maki if the pane is sitting at an idle shell prompt. Never
-    # send keys into a pane that is already running maki (pane_pid IS maki).
     pane_cmd=$(tmux list-panes -t "$session:$WINDOW" -F '#{pane_current_command}' 2>/dev/null | head -n1 || true)
     pane_pid=$(tmux list-panes -t "$session:$WINDOW" -F '#{pane_pid}' 2>/dev/null | head -n1 || true)
     if [[ "$pane_cmd" == "bash" || "$pane_cmd" == "zsh" || "$pane_cmd" == "sh" ]]; then
@@ -132,13 +155,9 @@ else
   fi
 fi
 
-# Always select the project's window before attaching so both new and existing
-# terminals show the corresponding project immediately.
 tmux select-window -t "$session:$WINDOW"
-
 app_id="org.omarchy.maki.${WINDOW}"
 
-# Focus an existing terminal for this project if one is already open.
 if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   existing_addr=$(hyprctl clients -j | jq -r --arg cls "$app_id" '[.[] | select(.class == $cls)] | sort_by(.focusHistoryID) | .[-1].address // empty' 2>/dev/null || true)
   if [[ -n "$existing_addr" ]]; then
@@ -148,8 +167,6 @@ if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   fi
 fi
 
-# Launch the terminal detached so this script (and any caller waiting on it)
-# never blocks for the lifetime of the terminal window.
 if command -v omarchy-launch-tui >/dev/null 2>&1; then
   setsid omarchy-launch-tui --app-id="$app_id" tmux attach-session -t "$session" >/dev/null 2>&1 < /dev/null &
 elif command -v omarchy-launch-or-focus-tui >/dev/null 2>&1; then
